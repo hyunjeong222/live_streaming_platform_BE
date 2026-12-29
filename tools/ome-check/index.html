@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<!--
+  OME 송출·시청 확인용 페이지(로컬 전용). 서비스 화면이 아니다.
+  실행: 저장소 루트의 PowerShell에서 아래를 실행하고 http://localhost:8090 을 연다(JDK 18 이상).
+    java -m jdk.httpserver -d "$PWD\tools\ome-check" -p 8090
+  화면 공유와 마이크는 https나 localhost에서만 열린다. 그래서 송출은 PC의 localhost에서 한다.
+-->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OME 송출·시청 확인</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 1000px; margin: 24px auto; padding: 0 16px; }
+    fieldset { margin-bottom: 16px; }
+    label { margin-right: 12px; }
+    button { padding: 6px 12px; margin: 8px 4px 8px 0; }
+    #preview { width: 320px; background: #000; display: block; }
+    .viewers { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    pre { background: #f3f3f3; padding: 8px; white-space: pre-wrap; margin: 8px 0 0; }
+  </style>
+</head>
+<body>
+  <h1>OME 송출·시청 확인</h1>
+
+  <fieldset>
+    <legend>연결</legend>
+    <label>OME 주소 <input id="host" size="22"></label>
+    <label>방송 이름 <input id="stream" value="check"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>송출 (WHIP)</legend>
+    <button id="start-screen">화면·탭 소리 + 마이크 송출</button>
+    <button id="start-test">시험 화면 송출 (시계와 신호음)</button>
+    <button id="stop">송출 끝내기</button>
+    <video id="preview" autoplay muted playsinline></video>
+    <pre id="send-status">대기 중</pre>
+  </fieldset>
+
+  <fieldset>
+    <legend>시청</legend>
+    <button id="watch-webrtc">WebRTC로 보기</button>
+    <button id="watch-llhls">LL-HLS로 보기</button>
+    <button id="watch-stop">시청 끝내기</button>
+    <p>소리는 꺼진 채 시작한다. 플레이어의 스피커 버튼으로 켠다.</p>
+    <div class="viewers">
+      <div><h2>WebRTC</h2><div id="player-webrtc"></div><pre id="status-webrtc">대기 중</pre></div>
+      <div><h2>LL-HLS</h2><div id="player-llhls"></div><pre id="status-llhls">대기 중</pre></div>
+    </div>
+  </fieldset>
+
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/ovenplayer@0.11.1/dist/ovenplayer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/ovenlivekit@1.5.8/dist/OvenLiveKit.min.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    // Docker가 IPv4 주소에만 포트를 열어서, localhost가 IPv6로 풀리지 않게 127.0.0.1을 쓴다.
+    $('host').value = (location.hostname === 'localhost' ? '127.0.0.1' : location.hostname) + ':3333';
+
+    const streamPath = () => `${$('host').value}/app/${encodeURIComponent($('stream').value)}`;
+
+    // ---- 송출 ----
+    let liveKit = null;
+    let audioContext = null;
+    let sourceTracks = [];
+    let statsTimer = null;
+    let drawTimer = null;
+
+    /** 여러 소리를 하나의 트랙으로 섞는다. 방송은 소리 트랙 하나만 보내기 때문이다. */
+    function mixAudio(streams) {
+      const output = audioContext.createMediaStreamDestination();
+      streams.filter((s) => s.getAudioTracks().length > 0)
+        .forEach((s) => audioContext.createMediaStreamSource(s).connect(output));
+      return output.stream.getAudioTracks()[0];
+    }
+
+    async function captureScreenAndMic() {
+      const screen = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: 30, width: { max: 1280 }, height: { max: 720 } },
+        // 탭 소리는 원음 그대로 보낸다.
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+      sourceTracks.push(...screen.getTracks());
+      const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+      sourceTracks.push(...mic.getTracks());
+      const note = screen.getAudioTracks().length > 0
+        ? '탭 소리 + 마이크'
+        : '마이크만 (공유 창에서 "탭 오디오도 공유"를 켜지 않았다)';
+      return { video: screen.getVideoTracks()[0], audio: mixAudio([screen, mic]), note };
+    }
+
+    function createTestSource() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1280;
+      canvas.height = 720;
+      const g = canvas.getContext('2d');
+      drawTimer = setInterval(() => {
+        g.fillStyle = '#123';
+        g.fillRect(0, 0, 1280, 720);
+        g.fillStyle = '#fff';
+        g.font = '120px monospace';
+        g.fillText(new Date().toISOString().slice(11, 23), 180, 390);
+      }, 33);
+      const tone = audioContext.createOscillator();
+      const output = audioContext.createMediaStreamDestination();
+      const volume = audioContext.createGain();
+      volume.gain.value = 0.1;
+      tone.frequency.value = 440;
+      tone.connect(volume).connect(output);
+      tone.start();
+      return { video: canvas.captureStream(30).getVideoTracks()[0], audio: output.stream.getAudioTracks()[0], note: '신호음 440Hz' };
+    }
+
+    /** 준비 중(공유 창이 떠 있을 때 등)에는 버튼을 막는다. 두 송출이 겹치면 서로의 자원을 정리해 버린다. */
+    function setSendButtonsDisabled(disabled) {
+      ['start-screen', 'start-test', 'stop'].forEach((id) => { $(id).disabled = disabled; });
+    }
+
+    async function startSending(createSource) {
+      setSendButtonsDisabled(true);
+      try {
+        await stopSending();
+        // OvenLiveKit은 서버에 연결하지 못한 오류를 알려주지 않으므로 먼저 확인한다.
+        await fetch(`http://${$('host').value}/`, { mode: 'no-cors' })
+          .catch(() => { throw new Error('OME에 연결할 수 없다. 컨테이너가 켜져 있는지, 주소가 맞는지 확인한다.'); });
+        audioContext = new AudioContext({ sampleRate: 48000 });
+        const { video, audio, note } = await createSource();
+        sourceTracks.push(video, audio);
+        // 브라우저의 "공유 중지"를 눌러도 송출을 끝낸다.
+        video.addEventListener('ended', stopSending);
+
+        liveKit = OvenLiveKit.create({
+          callbacks: { error: (e) => { $('send-status').textContent = `송출 오류: ${e?.message ?? e}`; } },
+        });
+        liveKit.attachMedia($('preview'));
+        await liveKit.setMediaStream(new MediaStream([video, audio]));
+        liveKit.startStreaming(`http://${streamPath()}?direction=whip&transport=all`, { preferredVideoFormat: 'H264' });
+        statsTimer = setInterval(() => showSendStats(note), 1000);
+      } catch (e) {
+        await stopSending();
+        $('send-status').textContent = `송출을 시작하지 못함: ${e.name} ${e.message}`;
+      } finally {
+        setSendButtonsDisabled(false);
+      }
+    }
+
+    async function showSendStats(note) {
+      const connection = liveKit?.peerConnection;
+      if (!connection) return;
+      const stats = await connection.getStats();
+      const all = [...stats.values()];
+      const sent = all.filter((s) => s.type === 'outbound-rtp');
+      const codec = (kind) => stats.get(sent.find((s) => s.kind === kind)?.codecId)?.mimeType ?? '-';
+      const video = sent.find((s) => s.kind === 'video');
+      const transport = all.find((s) => s.type === 'transport');
+      const route = stats.get(stats.get(transport?.selectedCandidatePairId)?.remoteCandidateId);
+      $('send-status').textContent = [
+        `상태: ${connection.connectionState}`,
+        `영상: ${codec('video')} ${video?.frameWidth ?? '-'}x${video?.frameHeight ?? '-'} ${video?.framesPerSecond ?? 0}fps`,
+        `소리: ${codec('audio')} (${note})`,
+        `경로: ${route ? `${route.protocol} ${route.address}:${route.port}` : '-'}`,
+      ].join('\n');
+    }
+
+    async function stopSending() {
+      clearInterval(statsTimer);
+      clearInterval(drawTimer);
+      const [kit, context] = [liveKit, audioContext];
+      liveKit = null;
+      audioContext = null;
+      if (kit) {
+        // OME가 꺼져 있으면 종료 요청이 실패한다. 그래도 화면 공유와 마이크는 반드시 끈다.
+        await kit.stopStreaming().catch((e) => console.warn('종료 요청 실패', e));
+        kit.remove();
+      }
+      sourceTracks.forEach((t) => t.stop());
+      sourceTracks = [];
+      await context?.close();
+      $('send-status').textContent = '대기 중';
+    }
+
+    // ---- 시청 ----
+    const players = {};
+    let llhlsAttempt = 0; // 기다리는 중에 다시 누르거나 끝내면 이전 대기를 버린다.
+
+    function watch(type, file) {
+      players[type]?.remove();
+      const status = $(`status-${type}`);
+      status.textContent = '연결 중';
+      const player = OvenPlayer.create(`player-${type}`, {
+        autoStart: true,
+        mute: true,
+        sources: [{ type, file }],
+      });
+      player.on('stateChanged', (s) => { status.textContent = `상태: ${s.newstate}`; });
+      player.on('error', (e) => { status.textContent = `시청 오류: ${e.code} ${e.message}`; });
+      players[type] = player;
+    }
+
+    /**
+     * 송출을 시작하고 첫 조각이 쌓일 때까지(약 10초) LL-HLS 재생 목록은 404다.
+     * 플레이어는 이때 다시 시도하지 않고 오류로 끝나므로, 준비될 때까지 기다렸다가 연다.
+     */
+    async function watchLlhls() {
+      const url = `http://${streamPath()}/llhls.m3u8`;
+      const status = $('status-llhls');
+      const attempt = ++llhlsAttempt;
+      for (let i = 0; i < 20; i++) {
+        status.textContent = `재생 목록을 기다리는 중 (${i + 1}/20)`;
+        const ready = await fetch(url).then((r) => r.ok, () => false);
+        if (attempt !== llhlsAttempt) return;
+        if (ready) {
+          watch('llhls', url);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        if (attempt !== llhlsAttempt) return;
+      }
+      status.textContent = '재생 목록이 없다. 송출 중인지 확인한다.';
+    }
+
+    function stopWatching() {
+      llhlsAttempt++;
+      $('status-llhls').textContent = '대기 중';
+      for (const type of Object.keys(players)) {
+        players[type].remove();
+        delete players[type];
+        $(`status-${type}`).textContent = '대기 중';
+      }
+    }
+
+    $('start-screen').onclick = () => startSending(captureScreenAndMic);
+    $('start-test').onclick = () => startSending(createTestSource);
+    $('stop').onclick = stopSending;
+    $('watch-webrtc').onclick = () => watch('webrtc', `ws://${streamPath()}?transport=all`);
+    $('watch-llhls').onclick = watchLlhls;
+    $('watch-stop').onclick = stopWatching;
+  </script>
+</body>
+</html>
