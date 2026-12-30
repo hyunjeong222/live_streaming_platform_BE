@@ -13,4 +13,10 @@ public class BusinessException extends RuntimeException {
         this.errorCode = errorCode;
     }
 
+    /** 외부 연동 실패처럼 다른 예외 때문에 생긴 오류. 원인은 응답에 나가지 않고, 서버 오류(5xx)면 로그에 남는다. */
+    public BusinessException(ErrorCode errorCode, Throwable cause) {
+        super(errorCode.message(), cause);
+        this.errorCode = errorCode;
+    }
+
 }

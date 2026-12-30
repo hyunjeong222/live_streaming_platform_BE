@@ -3,6 +3,7 @@ package com.livestream.common.error;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -79,6 +80,16 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("다른 예외 때문에 생긴 서버 오류는 원인이 응답이 아니라 로그에만 남는다")
+    void businessExceptionWithCause(CapturedOutput output) throws Exception {
+        String body = expectProblem(mockMvc.perform(get("/test/external-failure")), CommonErrorCode.INTERNAL_ERROR)
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).doesNotContain("연결 시간 초과");
+        assertThat(output).contains("연결 시간 초과");
+    }
+
+    @Test
     @DisplayName("입력 검증 오류는 어떤 항목이 왜 틀렸는지 함께 나간다")
     void invalidBody() throws Exception {
         expectProblem(postBody("""
@@ -150,6 +161,14 @@ class GlobalExceptionHandlerTest {
                 .andExpect(header().string("Allow", "GET"));
         expectProblem(mockMvc.perform(post("/test/body").contentType(MediaType.TEXT_PLAIN).content("abc")),
                 CommonErrorCode.UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    @Test
+    @DisplayName("깨진 폼 본문을 PUT으로 보내도 필터에서 500이 되지 않고 같은 모양으로 나간다")
+    void brokenFormBody() throws Exception {
+        expectProblem(mockMvc.perform(put("/test/body")
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED).content("a=%zz")),
+                CommonErrorCode.METHOD_NOT_ALLOWED);
     }
 
     private ResultActions postBody(String body) throws Exception {
@@ -250,6 +269,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/unexpected")
         void unexpected() {
             throw new IllegalStateException("secret-table을 읽지 못함");
+        }
+
+        @GetMapping("/test/external-failure")
+        void externalFailure() {
+            throw new BusinessException(CommonErrorCode.INTERNAL_ERROR, new IOException("연결 시간 초과"));
         }
 
         /** 시험용 요청은 톰캣을 거치지 않으므로, 톰캣이 던지는 예외를 직접 던진다 */
