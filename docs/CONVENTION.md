@@ -115,4 +115,5 @@ feat: 회원가입 이메일 인증 추가                ← 유형이 소문�
 - `.env`, 비밀번호, 토큰은 커밋하지 않는다. `.env.example`만 올린다.
 - 환경변수를 추가하거나 바꾸면 `.env.example`도 같이 고친다.
 - 요청 파라미터 이름은 Java 변수 이름과 같게 짓는다. 다르면 입력 오류 응답의 `field`에 Java 이름이 나간다.
+- 요청 객체의 필수 숫자·참거짓 값은 `int` 대신 `Integer`처럼 쓰고 `@NotNull(message = "필수 값입니다.")`을 붙인다. `int`로 받으면 빠진 항목을 모두 알려 주지 못한다.
 - Docker 이미지 같은 외부 버전은 `latest` 대신 번호로 고정한다. 로컬(`docker-compose.yml`)과 시험(Testcontainers)은 같은 버전을 쓴다.

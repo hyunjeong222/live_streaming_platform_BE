@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.IOException;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.List;
@@ -114,6 +115,7 @@ class GlobalExceptionHandlerTest {
         expectInputError("/test/page", "size", "필수 값입니다.");
         expectInputError("/test/page?size=abc", "size", "형식이 올바르지 않습니다.");
         expectInputError("/test/range?start=abc&end=1", "start", "형식이 올바르지 않습니다.");
+        expectInputError("/test/range?end=1", "start", "필수 값입니다.");
     }
 
     @Test
@@ -125,12 +127,12 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("깨진 파일 업로드 요청은 500이 아니라 400이고, 크기 초과는 413이며, 오류 로그를 남기지 않는다")
+    @DisplayName("깨진 파일 업로드 요청은 500이 아니라 400이고, 크기 초과는 413이며, 원인은 경고 로그에 남는다")
     void brokenMultipart(CapturedOutput output) throws Exception {
         expectProblem(mockMvc.perform(get("/test/broken-multipart")), CommonErrorCode.BAD_REQUEST);
         mockMvc.perform(get("/test/too-large-upload")).andExpect(status().is(413));
 
-        assertThat(output).doesNotContain("요청을 처리하지 못했습니다");
+        assertThat(output).contains("디스크가 가득 참").doesNotContain("요청을 처리하지 못했습니다");
     }
 
     @Test
@@ -258,7 +260,7 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/test/broken-multipart")
         void brokenMultipart() {
-            throw new MultipartException("깨진 요청");
+            throw new MultipartException("깨진 요청", new IOException("디스크가 가득 참"));
         }
 
         @GetMapping("/test/too-large-upload")

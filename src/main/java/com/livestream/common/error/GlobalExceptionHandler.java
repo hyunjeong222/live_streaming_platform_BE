@@ -55,6 +55,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(MultipartException.class)
     ResponseEntity<Object> handleMultipartException(MultipartException ex, WebRequest request) {
         ErrorCode errorCode = CommonErrorCode.BAD_REQUEST;
+        // 디스크가 가득 찬 것 같은 서버 문제도 같은 예외로 오므로 원인을 남긴다
+        log.warn("파일 업로드 요청을 읽지 못했습니다: {}", ex.getMostSpecificCause().toString());
         return respond(ex, errorCode, new HttpHeaders(), errorCode.status(), request);
     }
 
@@ -165,11 +167,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private InputError toInputError(ObjectError error) {
         if (error instanceof FieldError fieldError) {
-            // 값을 바꾸지 못했을 때 Spring이 만드는 문구에는 Java 클래스 이름이 들어 있다
-            String message = fieldError.isBindingFailure() ? WRONG_TYPE_MESSAGE : fieldError.getDefaultMessage();
-            return new InputError(fieldError.getField(), message);
+            return new InputError(fieldError.getField(), toMessage(fieldError));
         }
         return new InputError(null, error.getDefaultMessage());
+    }
+
+    private String toMessage(FieldError error) {
+        if (!error.isBindingFailure()) {
+            return error.getDefaultMessage();
+        }
+        // 값을 바꾸지 못했을 때 Spring이 만드는 문구에는 Java 클래스 이름이 들어 있어 쓰지 않는다
+        return error.getRejectedValue() == null ? REQUIRED_MESSAGE : WRONG_TYPE_MESSAGE;
     }
 
 }
