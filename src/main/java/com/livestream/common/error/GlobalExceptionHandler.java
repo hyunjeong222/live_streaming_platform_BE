@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> handleInvalidParameter(InvalidParameterException ex, WebRequest request) {
         HttpStatusCode status = HttpStatusCode.valueOf(ex.getErrorCode());
         return respond(ex, toErrorCode(status), new HttpHeaders(), status, request);
+    }
+
+    /** 파일 업로드 형식의 요청이 깨져 읽지 못한 경우. 서버 잘못이 아니므로 400으로 응답한다. */
+    @ExceptionHandler(MultipartException.class)
+    ResponseEntity<Object> handleMultipartException(MultipartException ex, WebRequest request) {
+        ErrorCode errorCode = CommonErrorCode.BAD_REQUEST;
+        return respond(ex, errorCode, new HttpHeaders(), errorCode.status(), request);
     }
 
     @ExceptionHandler(Exception.class)

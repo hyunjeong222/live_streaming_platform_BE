@@ -34,6 +34,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
@@ -118,6 +120,15 @@ class GlobalExceptionHandlerTest {
     @DisplayName("주소의 값이 깨져 톰캣이 읽지 못하면 500이 아니라 400이고, 오류 로그를 남기지 않는다")
     void brokenParameter(CapturedOutput output) throws Exception {
         expectProblem(mockMvc.perform(get("/test/broken-parameter")), CommonErrorCode.BAD_REQUEST);
+
+        assertThat(output).doesNotContain("요청을 처리하지 못했습니다");
+    }
+
+    @Test
+    @DisplayName("깨진 파일 업로드 요청은 500이 아니라 400이고, 크기 초과는 413이며, 오류 로그를 남기지 않는다")
+    void brokenMultipart(CapturedOutput output) throws Exception {
+        expectProblem(mockMvc.perform(get("/test/broken-multipart")), CommonErrorCode.BAD_REQUEST);
+        mockMvc.perform(get("/test/too-large-upload")).andExpect(status().is(413));
 
         assertThat(output).doesNotContain("요청을 처리하지 못했습니다");
     }
@@ -243,6 +254,16 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/broken-parameter")
         void brokenParameter() {
             throw new InvalidParameterException("깨진 값");
+        }
+
+        @GetMapping("/test/broken-multipart")
+        void brokenMultipart() {
+            throw new MultipartException("깨진 요청");
+        }
+
+        @GetMapping("/test/too-large-upload")
+        void tooLargeUpload() {
+            throw new MaxUploadSizeExceededException(1);
         }
 
         @PostMapping("/test/body")
