@@ -25,5 +25,10 @@ spring:
   jackson:
     time-zone: ${APP_TIME_ZONE:Asia/Seoul}
 
+  # 입력 검증의 기본 문구가 브라우저 언어와 상관없이 한국어로 나가게 한다.
+  web:
+    locale: ko_KR
+    locale-resolver: fixed
+
   flyway:
     locations: classpath:db/migration
