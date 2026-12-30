@@ -19,8 +19,9 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
 
-  # 방송 서버(OvenMediaEngine). 이미지에 든 기본 설정을 쓴다. 앱 이름은 `app`이다.
-  # 송출 허가가 아직 없어 주소를 아는 누구나 송출할 수 있으므로, 포트를 OME_HOST_IP 주소에만 연다.
+  # 방송 서버(OvenMediaEngine). 설정은 docker/ome/Server.xml이고, 앱 이름은 `app`이다.
+  # 송출하려면 허가 웹훅에 답하는 서버가 켜져 있어야 한다(tools/ome-check/Webhook.java).
+  # 이 임시 서버는 모든 송출을 허가하므로, 실제 허가 기능을 만들기 전에는 포트를 내 PC에만 연다.
   ome:
     image: airensoft/ovenmediaengine:v0.21.3
     ports:
@@ -32,9 +33,15 @@ services:
       # UDP 연결을 하지 못해, 로컬 송출은 TCP로 연결된다.
       - "${OME_HOST_IP:-127.0.0.1}:10000:10000/tcp"
       - "${OME_HOST_IP:-127.0.0.1}:3478:3478"
+      # 관리 API. 송출을 끊을 수 있으므로 OME_HOST_IP를 바꿔도 내 PC에서만 연다.
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - ./docker/ome/Server.xml:/opt/ovenmediaengine/bin/origin_conf/Server.xml:ro
     environment:
       # 브라우저에 알려줄 주소. OME 기본값(*)은 컨테이너 안 주소를 알려줘 Docker 밖에서 연결하기 어렵다.
       OME_HOST_IP: ${OME_HOST_IP:-127.0.0.1}
+      OME_API_TOKEN: ${OME_API_TOKEN:?.env에 OME_API_TOKEN을 채운다}
+      OME_WEBHOOK_SECRET: ${OME_WEBHOOK_SECRET:?.env에 OME_WEBHOOK_SECRET을 채운다}
       TZ: ${APP_TIME_ZONE:-Asia/Seoul}
 
 volumes:
