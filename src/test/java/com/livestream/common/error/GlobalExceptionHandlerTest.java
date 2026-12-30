@@ -130,7 +130,7 @@ class GlobalExceptionHandlerTest {
     @DisplayName("깨진 파일 업로드 요청은 500이 아니라 400이고, 크기 초과는 413이며, 원인은 경고 로그에 남는다")
     void brokenMultipart(CapturedOutput output) throws Exception {
         expectProblem(mockMvc.perform(get("/test/broken-multipart")), CommonErrorCode.BAD_REQUEST);
-        mockMvc.perform(get("/test/too-large-upload")).andExpect(status().is(413));
+        expectProblem(mockMvc.perform(get("/test/too-large-upload")), CommonErrorCode.PAYLOAD_TOO_LARGE);
 
         assertThat(output).contains("디스크가 가득 참").doesNotContain("요청을 처리하지 못했습니다");
     }

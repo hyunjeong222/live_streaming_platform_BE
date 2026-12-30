@@ -149,6 +149,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case 403 -> CommonErrorCode.FORBIDDEN;
             case 404 -> CommonErrorCode.NOT_FOUND;
             case 405 -> CommonErrorCode.METHOD_NOT_ALLOWED;
+            case 413 -> CommonErrorCode.PAYLOAD_TOO_LARGE;
             case 415 -> CommonErrorCode.UNSUPPORTED_MEDIA_TYPE;
             case 429 -> CommonErrorCode.TOO_MANY_REQUESTS;
             default -> status.is5xxServerError() ? CommonErrorCode.INTERNAL_ERROR : CommonErrorCode.BAD_REQUEST;
