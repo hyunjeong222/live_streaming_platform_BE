@@ -12,6 +12,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.List;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -111,6 +112,14 @@ class GlobalExceptionHandlerTest {
         expectInputError("/test/page", "size", "필수 값입니다.");
         expectInputError("/test/page?size=abc", "size", "형식이 올바르지 않습니다.");
         expectInputError("/test/range?start=abc&end=1", "start", "형식이 올바르지 않습니다.");
+    }
+
+    @Test
+    @DisplayName("주소의 값이 깨져 톰캣이 읽지 못하면 500이 아니라 400이고, 오류 로그를 남기지 않는다")
+    void brokenParameter(CapturedOutput output) throws Exception {
+        expectProblem(mockMvc.perform(get("/test/broken-parameter")), CommonErrorCode.BAD_REQUEST);
+
+        assertThat(output).doesNotContain("요청을 처리하지 못했습니다");
     }
 
     @Test
@@ -228,6 +237,12 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/unexpected")
         void unexpected() {
             throw new IllegalStateException("secret-table을 읽지 못함");
+        }
+
+        /** 시험용 요청은 톰캣을 거치지 않으므로, 톰캣이 던지는 예외를 직접 던진다 */
+        @GetMapping("/test/broken-parameter")
+        void brokenParameter() {
+            throw new InvalidParameterException("깨진 값");
         }
 
         @PostMapping("/test/body")

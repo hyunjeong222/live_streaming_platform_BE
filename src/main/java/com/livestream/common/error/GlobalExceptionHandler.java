@@ -3,6 +3,7 @@ package com.livestream.common.error;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
@@ -40,6 +41,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> handleBusinessException(BusinessException ex, WebRequest request) {
         ErrorCode errorCode = ex.getErrorCode();
         return respond(ex, errorCode, new HttpHeaders(), errorCode.status(), request);
+    }
+
+    /** 주소나 폼의 값이 깨져 톰캣이 읽지 못한 경우. 서버 잘못이 아니므로 톰캣이 정한 상태로 응답한다. */
+    @ExceptionHandler(InvalidParameterException.class)
+    ResponseEntity<Object> handleInvalidParameter(InvalidParameterException ex, WebRequest request) {
+        HttpStatusCode status = HttpStatusCode.valueOf(ex.getErrorCode());
+        return respond(ex, toErrorCode(status), new HttpHeaders(), status, request);
     }
 
     @ExceptionHandler(Exception.class)
