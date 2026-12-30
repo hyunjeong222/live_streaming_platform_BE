@@ -27,7 +27,7 @@ void main() throws Exception {
         byte[] body = exchange.getRequestBody().readAllBytes();
         // 서명은 JSON으로 바꾸기 전의 원문으로 확인한다.
         if (!isSigned(secret, body, exchange.getRequestHeaders().getFirst("X-OME-Signature"))) {
-            log("서명 불일치");
+            log("서명 불일치: .env의 OME_WEBHOOK_SECRET이 OME를 켤 때와 같은지 확인한다");
             reply(exchange, 401, "{}");
             return;
         }
