@@ -11,13 +11,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,11 +30,15 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.livestream.common.error.CommonErrorCode;
 
+import jakarta.servlet.DispatcherType;
+
 @WebMvcTest(controllers = SecurityConfigTest.TestController.class)
+@ExtendWith(OutputCaptureExtension.class)
 @Import({SecurityConfig.class, SecurityConfigTest.TestController.class, SecurityConfigTest.TestRules.class})
 class SecurityConfigTest {
 
@@ -75,6 +83,32 @@ class SecurityConfigTest {
     }
 
     @Test
+    @DisplayName("보안 방화벽이 거절한 요청은 500이 아니라 400이고, 오류 로그를 남기지 않는다")
+    void rejectedByFirewall(CapturedOutput output) throws Exception {
+        expectProblem(mockMvc.perform(get("/test/public/header").header("X-Name", "\u0095")),
+                CommonErrorCode.BAD_REQUEST);
+
+        assertThat(output).doesNotContain("요청을 처리하지 못했습니다");
+    }
+
+    @Test
+    @DisplayName("로그인을 확인하다 난 서버 문제는 401이 아니라 500이고, 원인이 로그에 남는다")
+    void authenticationServiceFailure(CapturedOutput output) throws Exception {
+        expectProblem(mockMvc.perform(get("/test/public/login-failure")), CommonErrorCode.INTERNAL_ERROR);
+
+        assertThat(output).contains("DB 연결 끊김");
+    }
+
+    @Test
+    @DisplayName("이미 검사를 거친 비동기 요청의 뒷부분은 다시 막지 않는다")
+    void asyncDispatch() throws Exception {
+        mockMvc.perform(get("/test/member").with(request -> {
+            request.setDispatcherType(DispatcherType.ASYNC);
+            return request;
+        })).andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("CSRF 토큰 없이 POST할 수 있고, 서버 세션을 만들지 않는다")
     void statelessWithoutCsrf() throws Exception {
         mockMvc.perform(post("/test/member").with(user("member"))).andExpect(status().isOk());
@@ -108,7 +142,7 @@ class SecurityConfigTest {
         @Bean
         Customizer<HttpSecurity> testRules() {
             return http -> http.authorizeHttpRequests(requests -> requests
-                    .requestMatchers("/test/public").permitAll()
+                    .requestMatchers("/test/public/**").permitAll()
                     .requestMatchers("/test/admin").hasRole("ADMIN"));
         }
 
@@ -123,6 +157,15 @@ class SecurityConfigTest {
 
         @PostMapping("/test/member")
         void write() {
+        }
+
+        @GetMapping("/test/public/header")
+        void header(@RequestHeader("X-Name") String name) {
+        }
+
+        @GetMapping("/test/public/login-failure")
+        void loginFailure() {
+            throw new InternalAuthenticationServiceException("DB 연결 끊김");
         }
 
         @GetMapping("/test/denied")

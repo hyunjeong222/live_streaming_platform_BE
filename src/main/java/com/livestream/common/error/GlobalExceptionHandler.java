@@ -12,7 +12,9 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.validation.method.ParameterErrors;
@@ -55,10 +57,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return respond(ex, errorCode, headers, errorCode.status(), request);
     }
 
+    /** 로그인을 확인하다 난 서버 문제(DB 장애 등). 로그인 실패로 보이지 않게 500으로 응답하고 로그를 남긴다. */
+    @ExceptionHandler(AuthenticationServiceException.class)
+    ResponseEntity<Object> handleAuthenticationServiceException(
+            AuthenticationServiceException ex, WebRequest request) {
+        return handleUnexpectedException(ex, request);
+    }
+
     /** 로그인했지만 권한이 없는 요청 */
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<Object> handleAccessDeniedException(AccessDeniedException ex, WebRequest request) {
         ErrorCode errorCode = CommonErrorCode.FORBIDDEN;
+        return respond(ex, errorCode, new HttpHeaders(), errorCode.status(), request);
+    }
+
+    /** 보안 방화벽이 거절한 요청(값이나 헤더에 이상한 글자가 있음). 서버 잘못이 아니므로 400으로 응답한다. */
+    @ExceptionHandler(RequestRejectedException.class)
+    ResponseEntity<Object> handleRequestRejectedException(RequestRejectedException ex, WebRequest request) {
+        ErrorCode errorCode = CommonErrorCode.BAD_REQUEST;
         return respond(ex, errorCode, new HttpHeaders(), errorCode.status(), request);
     }
 

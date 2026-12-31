@@ -34,7 +34,7 @@ related: [5]
 ## 건드릴 때 주의
 
 - Refresh 쿠키를 만들 때 `SameSite=Strict`를 반드시 넣는다. 빼면 재발급·로그아웃이 CSRF 공격에 열린다. 로그인 정보를 다른 쿠키로도 받게 되면 CSRF 보호를 다시 정한다.
-- `DispatcherType.ERROR`를 열어 둔 줄을 지우지 않는다. 지우면 400이나 500을 응답하는 도중에 401로 바뀔 수 있다.
+- `DispatcherType.ERROR`와 `ASYNC`를 열어 둔 줄을 지우지 않는다. 지우면 오류를 응답하는 도중이나 비동기 응답을 마무리할 때 401로 바뀔 수 있다.
 - `/a//b`나 `/a;b=1` 같은 주소는 Spring Security가 먼저 거절해, 400이지만 `code`가 없는 Spring Boot 기본 모양으로 나간다.
 - 공개 API 안에서 `AccessDeniedException`을 던지면 로그인하지 않은 사람에게도 401이 아니라 403이 나간다.
 - `@WebMvcTest`에서는 `SecurityConfig`를 `@Import`해야 실제 규칙으로 시험한다.

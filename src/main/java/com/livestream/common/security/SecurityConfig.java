@@ -28,8 +28,8 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
-                        // 막으면 다른 오류(400, 500 등)를 응답하는 도중에 401로 바뀐다
-                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        // 이미 검사를 거친 요청의 뒷부분이다. 막으면 오류 응답(400, 500 등)이나 비동기 응답이 401로 바뀐다
+                        .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll()
                         // 공개 요청은 기능을 만들 때 이 줄 위에 하나씩 추가한다
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
