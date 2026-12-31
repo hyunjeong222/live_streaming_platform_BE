@@ -27,6 +27,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,6 +40,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 
+import com.livestream.common.security.SecurityConfig;
+
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
@@ -50,7 +53,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.ErrorController.class)
-@Import(GlobalExceptionHandlerTest.ErrorController.class)
+@Import({SecurityConfig.class, GlobalExceptionHandlerTest.ErrorController.class})
+@WithMockUser
 @ExtendWith(OutputCaptureExtension.class)
 class GlobalExceptionHandlerTest {
 
