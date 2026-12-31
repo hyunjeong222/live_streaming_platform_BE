@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.validation.method.ParameterErrors;
@@ -41,6 +43,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<Object> handleBusinessException(BusinessException ex, WebRequest request) {
         ErrorCode errorCode = ex.getErrorCode();
+        return respond(ex, errorCode, new HttpHeaders(), errorCode.status(), request);
+    }
+
+    /** 로그인하지 않은 요청. 보안 필터가 넘겨준다. */
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<Object> handleAuthenticationException(AuthenticationException ex, WebRequest request) {
+        ErrorCode errorCode = CommonErrorCode.UNAUTHORIZED;
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        return respond(ex, errorCode, headers, errorCode.status(), request);
+    }
+
+    /** 로그인했지만 권한이 없는 요청 */
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<Object> handleAccessDeniedException(AccessDeniedException ex, WebRequest request) {
+        ErrorCode errorCode = CommonErrorCode.FORBIDDEN;
         return respond(ex, errorCode, new HttpHeaders(), errorCode.status(), request);
     }
 
@@ -146,6 +164,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private ErrorCode toErrorCode(HttpStatusCode status) {
         return switch (status.value()) {
+            case 401 -> CommonErrorCode.UNAUTHORIZED;
             case 403 -> CommonErrorCode.FORBIDDEN;
             case 404 -> CommonErrorCode.NOT_FOUND;
             case 405 -> CommonErrorCode.METHOD_NOT_ALLOWED;
